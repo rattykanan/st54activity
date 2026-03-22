@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Daily Shift Report</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- SheetJS for Excel Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <!-- html2canvas for Image Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <!-- Font Prompt for Thai -->
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #f1f5f9;
+            color: #1e293b;
+            margin: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .paper-container {
+            width: 100%;
+            max-width: 210mm; /* A4 Width */
+            min-height: 297mm; /* A4 Height */
+            background: white;
+            margin: 0 auto 20px auto;
+            padding: 20px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+        }
+        
+        /* Mobile Adjustments */
+        @media (max-width: 768px) {
+            .paper-container {
+                padding: 10px;
+                margin-top: 0;
+                border-radius: 0;
+                box-shadow: none;
+                width: 100vw;
+                max-width: 100vw;
+            }
+            input[type="number"], input[type="text"], textarea, select {
+                font-size: 16px !important; /* Prevent zoom on iOS */
+                padding: 8px 4px; /* Larger touch target */
+            }
+            th, td {
+                font-size: 0.75rem; /* Slightly smaller font for table data */
+                padding: 4px 2px;
+            }
+            .sticky-col {
+                position: sticky;
+                left: 0;
+                z-index: 10;
+                background-color: inherit; /* Inherit row color */
+                border-right: 2px solid #e2e8f0;
+            }
+            /* Fix sticky bg transparency issue */
+            tr:nth-child(odd) .sticky-col { background-color: #ffffff; }
+            tr.bg-white .sticky-col { background-color: #ffffff; }
+            
+            .section-header {
+                position: sticky;
+                left: 0;
+            }
+        }
+        
+        input, textarea, select {
+            width: 100%;
+            padding: 6px 8px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            transition: all 0.2s;
+            background-color: #f8fafc;
+            font-size: 0.9rem;
+        }
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #ef4444;
+            background-color: #fff;
+            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+        }
+        input[type="number"] {
+            text-align: right;
+            font-weight: 500;
+        }
+        th {
+            background-color: #f1f5f9;
+            color: #475569;
+            font-weight: 600;
+            padding: 8px 4px;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            border-bottom: 2px solid #e2e8f0;
+            white-space: nowrap;
+        }
+        td {
+            padding: 6px 4px;
+            border-bottom: 1px solid #f1f5f9;
+            vertical-align: middle;
+        }
+        tr:last-child td {
+            border-bottom: none;
+        }
+        .section-header {
+            background-color: #cbd5e1;
+            font-weight: bold;
+            color: #334155;
+            padding: 8px 12px;
+            border-left: 4px solid #475569;
+        }
+        .subtotal-row {
+            background-color: #f1f5f9;
+            font-weight: bold;
+            color: #475569;
+            border-top: 1px solid #cbd5e1;
+            border-bottom: 2px solid #cbd5e1 !important;
+        }
+        .subtotal-row input {
+            background-color: transparent;
+            border: none;
+            font-weight: bold;
+            color: #334155;
+        }
+        .card-stat {
+            transition: transform 0.2s;
+        }
+        .card-stat:hover {
+            transform: translateY(-2px);
+        }
+        
+        /* Smooth scrolling for tables */
+        .table-scroll-container {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+
+        /* Print Settings for PDF */
+        @media print {
+            .no-print { display: none !important; }
+            body { background: white; margin: 0; -webkit-print-color-adjust: exact; }
+            .paper-container { 
+                box-shadow: none; 
+                margin: 0; 
+                padding: 20px; 
+                width: 100%; 
+                max-width: none;
+            }
+            .section-header { background-color: #cbd5e1 !important; -webkit-print-color-adjust: exact; }
+            .subtotal-row { background-color: #f1f5f9 !important; -webkit-print-color-adjust: exact; }
+            .bg-blue-500 { background-color: #3b82f6 !important; }
+            .bg-green-500 { background-color: #22c55e !important; }
+            .bg-red-500 { background-color: #ef4444 !important; }
+            .bg-yellow-500 { background-color: #eab308 !important; }
+            .bg-orange-500 { background-color: #f97316 !important; }
+            input { border: none; background: transparent; padding: 0; }
+            
+            /* Remove sticky on print */
+            .sticky-col { position: static !important; border-right: none !important; }
+            .table-scroll-container { overflow: visible !important; border: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Control Panel -->
+    <div class="sticky top-0 z-50 bg-white/95 backdrop-blur border-b shadow-md p-3 mb-4 no-print">
+        <div class="max-w-[210mm] mx-auto flex flex-col md:flex-row justify-between items-center gap-3">
+            <div class="font-bold text-gray-700 flex items-center gap-2 w-full md:w-auto">
+                <span>🛠️ Tools</span>
+                <span class="text-xs font-normal text-gray-400 ml-auto md:hidden">เลื่อนซ้าย-ขวาเพื่อดูตาราง ↔️</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2 w-full md:w-auto">
+                <button onclick="calculateTotals()" class="bg-blue-600 active:bg-blue-800 text-white px-2 py-2.5 rounded shadow text-xs flex flex-col md:flex-row items-center justify-center gap-1 font-medium transition-transform active:scale-95">
+                    <span>🔄</span> คำนวณ
+                </button>
+                <button onclick="exportToImage()" class="bg-indigo-600 active:bg-indigo-800 text-white px-2 py-2.5 rounded shadow text-xs flex flex-col md:flex-row items-center justify-center gap-1 font-medium transition-transform active:scale-95">
+                    <span>🖼️</span> รูปภาพ
+                </button>
+                <button onclick="window.print()" class="bg-red-600 active:bg-red-800 text-white px-2 py-2.5 rounded shadow text-xs flex flex-col md:flex-row items-center justify-center gap-1 font-medium transition-transform active:scale-95">
+                    <span>📄</span> PDF
+                </button>
+                <button onclick="exportToExcel()" class="bg-emerald-600 active:bg-emerald-800 text-white px-2 py-2.5 rounded shadow text-xs flex flex-col md:flex-row items-center justify-center gap-1 font-medium transition-transform active:scale-95">
+                    <span>📊</span> Excel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Report Container -->
+    <div id="report-content" class="paper-container">
+        
+        <!-- Header Section -->
+        <div class="flex flex-col md:flex-row justify-between items-start mb-6 border-b pb-4 gap-4">
+            <div class="w-full md:w-auto">
+                <h1 class="text-2xl md:text-3xl font-bold text-gray-800 tracking-tight">
+                    Daily Shift Report
+                </h1>
+                <div class="flex flex-wrap items-center gap-2 mt-2">
+                    <span id="shiftTitle" class="text-red-600 font-bold text-lg md:text-xl bg-red-50 px-3 py-1 rounded border border-red-100 whitespace-nowrap">Night Shift</span>
+                    <span class="text-gray-500 text-xs md:text-sm">รายงานผลปฏิบัติงาน</span>
+                </div>
+            </div>
+            
+            <div class="w-full md:w-auto flex flex-col gap-2">
+                <!-- Shift Selector -->
+                <div class="flex items-center gap-2 bg-gray-100 p-2 rounded-lg border border-gray-200">
+                    <label class="font-semibold text-gray-600 text-sm pl-1 whitespace-nowrap">เลือกกะ:</label>
+                    <select id="shiftSelect" onchange="updateShiftTitle()" class="bg-white border-0 rounded text-sm font-semibold text-gray-800 py-1 focus:ring-0 w-full">
+                        <option value="Morning">☀️ Morning (เช้า)</option>
+                        <option value="Afternoon">⛅ Afternoon (บ่าย)</option>
+                        <option value="Night" selected>🌙 Night (ดึก)</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block font-semibold text-gray-600 text-xs mb-1">Date:</label>
+                        <input type="date" id="reportDate" class="bg-white border-gray-300 text-sm">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-gray-600 text-xs mb-1">Manager:</label>
+                        <input type="text" id="managerName" placeholder="ระบุชื่อ" class="bg-white border-gray-300 text-sm">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- DASHBOARD SUMMARY CARDS -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3 mb-6">
+            <!-- Card 1 -->
+            <div class="card-stat bg-white p-3 rounded-xl border border-gray-200 shadow-sm relative overflow-hidden">
+                <div class="absolute right-0 top-0 h-full w-1 bg-blue-500"></div>
+                <h3 class="text-gray-500 text-[10px] font-bold uppercase tracking-wider mb-1">Manpower</h3>
+                <div class="flex items-baseline gap-1">
+                    <span class="text-xl md:text-3xl font-bold text-gray-800" id="dash-manpower">0</span>
+                    <span class="text-[10px] text-gray-400">คน</span>
+                </div>
+                <div class="mt-1 text-[10px] text-blue-600 font-medium truncate">
+                    <span id="dash-makro">0</span> Mk / <span id="dash-temp">0</span> Tp
+                </div>
+            </div>
+
+            <!-- Card 2 -->
+            <div class="card-stat bg-white p-3 rounded-xl border border-gray-200 shadow-sm relative overflow-hidden">
+                <div class="absolute right-0 top-0 h-full w-1 bg-green-500"></div>
+                <h3 class="text-gray-500 text-[10px] font-bold uppercase tracking-wider mb-1">Progress</h3>
+                <div class="flex items-baseline gap-1">
+                    <span class="text-xl md:text-3xl font-bold text-green-600" id="dash-completion">0%</span>
+                </div>
+                <div class="w-full bg-gray-100 rounded-full h-1.5 mt-2">
+                    <div class="bg-green-500 h-1.5 rounded-full" id="dash-progress-bar" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Card 3 -->
+            <div class="card-stat bg-white p-3 rounded-xl border border-gray-200 shadow-sm relative overflow-hidden">
+                <div class="absolute right-0 top-0 h-full w-1 bg-red-500"></div>
+                <h3 class="text-gray-500 text-[10px] font-bold uppercase tracking-wider mb-1">Zero Stock</h3>
+                <div class="flex items-baseline gap-1">
+                    <span class="text-xl md:text-3xl font-bold text-red-600" id="dash-zero">0</span>
+                    <span class="text-[10px] text-gray-400">SKUs</span>
+                </div>
+                <div class="mt-1 text-[10px] text-red-400 font-medium">สินค้าขาด</div>
+            </div>
+
+            <!-- Card 4 -->
+            <div class="card-stat bg-white p-3 rounded-xl border border-gray-200 shadow-sm relative overflow-hidden">
+                <div class="absolute right-0 top-0 h-full w-1 bg-yellow-500"></div>
+                <h3 class="text-gray-500 text-[10px] font-bold uppercase tracking-wider mb-1">Adjust</h3>
+                <div class="flex items-baseline gap-1">
+                    <span class="text-xl md:text-3xl font-bold text-yellow-600" id="dash-adjust">0</span>
+                    <span class="text-[10px] text-gray-400">SKUs</span>
+                </div>
+                <div class="mt-1 text-[10px] text-yellow-500 font-medium">ปรับยอด</div>
+            </div>
+        </div>
+
+        <!-- Section 1: Manpower Table -->
+        <div class="mb-6">
+            <h2 class="text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
+                <span class="w-2 h-5 bg-blue-600 rounded-sm inline-block"></span>
+                1. MANPOWER (กำลังพล)
+            </h2>
+            <div class="table-scroll-container">
+                <table class="w-full text-sm text-left border-collapse min-w-[350px]" id="manpowerTable">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="py-2 pl-4 w-40 sticky-col">Department</th>
+                            <th class="text-center">Makro</th>
+                            <th class="text-center">Temp</th>
+                            <th class="text-center">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100 bg-white" id="manpowerTableBody">
+                        <!-- Content Generated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Section 2: Replenishment -->
+        <div class="mb-6">
+            <h2 class="text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
+                <span class="w-2 h-5 bg-red-600 rounded-sm inline-block"></span>
+                2. REPLENISHMENT (เติมสินค้า)
+            </h2>
+            <div class="table-scroll-container shadow-inner bg-gray-50/50">
+                <table class="w-full text-sm text-left min-w-[750px]" id="replenishTable">
+                    <thead class="bg-gray-50 text-gray-500">
+                        <tr>
+                            <th class="w-40 pl-4 sticky-col bg-gray-50">Zone</th>
+                            <th class="w-32">Leader</th>
+                            <th class="w-20 text-center text-blue-700 bg-blue-50">Target<br>(เป้า)</th>
+                            <th class="w-20 text-center text-green-700 bg-green-50">Filled<br>(เสร็จ)</th>
+                            <th class="w-20 text-center text-orange-600 bg-orange-50">Doing<br>(กำลังทำ)</th>
+                            <th class="w-16 text-center text-red-500 bg-red-50">Zero<br>(0)</th>
+                            <th class="w-16 text-center text-yellow-600 bg-yellow-50">Adj.<br>(ปรับ)</th>
+                            <th class="w-24 text-center text-gray-700 bg-gray-100">% Success<br>(คืบหน้า)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="zoneTableBody" class="divide-y divide-gray-100 bg-white">
+                        <!-- JS Generated Content -->
+                    </tbody>
+                    <tfoot class="bg-gray-100 border-t-4 border-gray-300">
+                        <tr>
+                            <td colspan="2" class="text-right font-bold pr-4 text-gray-800 text-sm md:text-base py-3 sticky-col">GRAND TOTAL</td>
+                            <td class="text-center"><input type="text" id="sum-target" readonly class="text-center font-bold text-blue-800 bg-transparent border-none p-0 text-sm md:text-base w-full"></td>
+                            <td class="text-center"><input type="text" id="sum-filled" readonly class="text-center font-bold text-green-800 bg-transparent border-none p-0 text-sm md:text-base w-full"></td>
+                            <td class="text-center"><input type="text" id="sum-inprogress" readonly class="text-center font-bold text-orange-700 bg-transparent border-none p-0 text-sm md:text-base w-full"></td>
+                            <td class="text-center"><input type="text" id="sum-zero" readonly class="text-center font-bold text-red-700 bg-transparent border-none p-0 text-sm md:text-base w-full"></td>
+                            <td class="text-center"><input type="text" id="sum-adjust" readonly class="text-center font-bold text-yellow-700 bg-transparent border-none p-0 text-sm md:text-base w-full"></td>
+                            <td class="text-center text-sm text-gray-800 font-bold" id="sum-percent">-</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+            <div class="mt-2 text-[10px] md:text-xs text-gray-500 text-right pr-2">
+                * เลื่อนตารางซ้าย-ขวา เพื่อกรอกข้อมูล
+            </div>
+        </div>
+
+        <!-- Section 3: Notes -->
+        <div class="mt-6">
+            <h2 class="text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
+                <span class="w-2 h-5 bg-gray-600 rounded-sm inline-block"></span>
+                3. NOTES (หมายเหตุ / ปัญหา)
+            </h2>
+            <textarea class="w-full border-gray-200 bg-yellow-50/50 p-4 h-24 rounded-lg focus:bg-white text-gray-700 shadow-inner" placeholder="ระบุปัญหาที่พบในรอบกะ, สาเหตุที่เติมไม่ทัน, หรือข้อเสนอแนะ..."></textarea>
+        </div>
+
+        <!-- Footer -->
+        <div class="mt-10 flex justify-between items-end border-t border-gray-200 pt-6 px-4 gap-4">
+            <div class="text-center w-1/2">
+                <div class="h-8 border-b border-gray-300 mb-2"></div>
+                <p class="text-xs text-gray-500 uppercase font-semibold">Shift Leader</p>
+            </div>
+            <div class="text-center w-1/2">
+                <div class="h-8 border-b border-gray-300 mb-2"></div>
+                <p class="text-xs text-gray-500 uppercase font-semibold">Manager / GM</p>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // --- 0. Update Shift Title ---
+        function updateShiftTitle() {
+            const shift = document.getElementById('shiftSelect').value;
+            const titleSpan = document.getElementById('shiftTitle');
+            
+            if (shift === 'Morning') {
+                titleSpan.textContent = 'Morning Shift';
+                titleSpan.className = 'text-orange-600 font-bold text-lg md:text-xl bg-orange-50 px-3 py-1 rounded border border-orange-100 whitespace-nowrap';
+            } else if (shift === 'Afternoon') {
+                titleSpan.textContent = 'Afternoon Shift';
+                titleSpan.className = 'text-blue-600 font-bold text-lg md:text-xl bg-blue-50 px-3 py-1 rounded border border-blue-100 whitespace-nowrap';
+            } else {
+                titleSpan.textContent = 'Night Shift';
+                titleSpan.className = 'text-red-600 font-bold text-lg md:text-xl bg-red-50 px-3 py-1 rounded border border-red-100 whitespace-nowrap';
+            }
+        }
+
+        // --- 1. Generate Rows ---
+        const groups = [
+            { name: "DF (Dry Food)", zones: ['Grocery', 'Snack', 'Beverage', 'Wine', 'CTC'] },
+            { name: "NF (Non-Food)", zones: ['HLE (Electrical)', 'HLH (Other NF)'] },
+            { name: "FF (Fresh Food)", zones: ['FV (Fruit & Veg)', 'BUT (Butchery)', 'FS (Fish/Seafood)', 'BK (Bakery)', 'FZ (Frozen)', 'Grab & Go'] }
+        ];
+
+        const repTbody = document.getElementById('zoneTableBody');
+        const manTbody = document.getElementById('manpowerTableBody');
+        
+        groups.forEach((group, gIndex) => {
+            
+            // --- GENERATE MANPOWER TABLE ---
+            // Header
+            const manHeader = document.createElement('tr');
+            manHeader.className = 'section-header';
+            manHeader.innerHTML = `<td colspan="4" class="sticky-col bg-gray-300">${group.name}</td>`;
+            manTbody.appendChild(manHeader);
+            
+            // Items
+            group.zones.forEach((zone, zIndex) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="pl-4 md:pl-6 text-gray-600 sticky-col font-medium">${zone}</td>
+                    <td><input type="number" id="man-makro-${gIndex}-${zIndex}" class="man-makro" onchange="calculateTotals()"></td>
+                    <td><input type="number" id="man-temp-${gIndex}-${zIndex}" class="man-temp" onchange="calculateTotals()"></td>
+                    <td class="text-center font-bold text-blue-700 bg-blue-50/50"><span id="man-total-${gIndex}-${zIndex}">0</span></td>
+                `;
+                manTbody.appendChild(tr);
+            });
+
+            // Subtotal Row
+            const manSubtotal = document.createElement('tr');
+            manSubtotal.className = 'subtotal-row';
+            manSubtotal.innerHTML = `
+                <td class="pl-4 md:pl-6 text-right pr-2 sticky-col bg-gray-100 text-xs md:text-sm">Total ${group.name.split(' ')[0]}</td>
+                <td><input type="text" id="sub-man-makro-${gIndex}" readonly class="text-center"></td>
+                <td><input type="text" id="sub-man-temp-${gIndex}" readonly class="text-center"></td>
+                <td class="text-center text-blue-800"><span id="sub-man-total-${gIndex}">0</span></td>
+            `;
+            manTbody.appendChild(manSubtotal);
+
+
+            // --- GENERATE REPLENISHMENT TABLE ---
+            // Skip FF (Fresh Food) for Replenishment Table
+            if (group.name.includes("FF")) return;
+
+            // Header
+            const repHeader = document.createElement('tr');
+            repHeader.className = 'section-header';
+            repHeader.innerHTML = `<td colspan="8" class="sticky-col bg-gray-300">${group.name}</td>`;
+            repTbody.appendChild(repHeader);
+
+            // Items
+            group.zones.forEach((zone, zIndex) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="pl-4 text-gray-600 sticky-col font-medium"><input type="text" value="${zone}" class="bg-transparent border-none p-0 focus:bg-white focus:border focus:px-2 w-full min-w-[80px] font-medium text-gray-700"></td>
+                    <td><input type="text" placeholder="ระบุชื่อ" class="bg-transparent border-none text-gray-500 text-xs p-0 focus:bg-white focus:border focus:px-2 w-full"></td>
+                    
+                    <td class="px-1"><input type="number" id="rep-target-${gIndex}-${zIndex}" class="rep-target text-center bg-blue-50/50 border-blue-100 text-blue-800 rounded focus:bg-white" placeholder="0" onchange="calculateTotals()"></td>
+                    <td class="px-1"><input type="number" id="rep-filled-${gIndex}-${zIndex}" class="rep-filled text-center bg-green-50/50 border-green-100 text-green-800 rounded focus:bg-white" placeholder="0" onchange="calculateTotals()"></td>
+                    <td class="px-1"><input type="number" id="rep-inprogress-${gIndex}-${zIndex}" class="rep-inprogress text-center bg-orange-50/50 border-orange-100 text-orange-600 rounded focus:bg-white" placeholder="0" onchange="calculateTotals()"></td>
+                    <td class="px-1"><input type="number" id="rep-zero-${gIndex}-${zIndex}" class="rep-zero text-center bg-red-50/50 border-red-100 text-red-600 rounded focus:bg-white" placeholder="0" onchange="calculateTotals()"></td>
+                    <td class="px-1"><input type="number" id="rep-adjust-${gIndex}-${zIndex}" class="rep-adjust text-center bg-yellow-50/50 border-yellow-100 text-yellow-600 rounded focus:bg-white" placeholder="0" onchange="calculateTotals()"></td>
+                    
+                    <td class="px-2">
+                        <div class="w-full bg-gray-100 rounded-full h-2 mb-1 overflow-hidden">
+                            <div class="progress-bar bg-blue-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                        <div class="text-[10px] text-right text-gray-500 progress-text">0%</div>
+                    </td>
+                `;
+                repTbody.appendChild(tr);
+            });
+
+            // Subtotal Row
+            const repSubtotal = document.createElement('tr');
+            repSubtotal.className = 'subtotal-row';
+            repSubtotal.innerHTML = `
+                <td colspan="2" class="text-right pr-2 sticky-col bg-gray-100 text-xs md:text-sm">Total ${group.name.split(' ')[0]}</td>
+                <td class="text-center"><input type="text" id="sub-rep-target-${gIndex}" readonly class="text-center w-full"></td>
+                <td class="text-center"><input type="text" id="sub-rep-filled-${gIndex}" readonly class="text-center w-full"></td>
+                <td class="text-center"><input type="text" id="sub-rep-inprogress-${gIndex}" readonly class="text-center w-full"></td>
+                <td class="text-center"><input type="text" id="sub-rep-zero-${gIndex}" readonly class="text-center w-full"></td>
+                <td class="text-center"><input type="text" id="sub-rep-adjust-${gIndex}" readonly class="text-center w-full"></td>
+                <td class="text-center text-xs" id="sub-rep-percent-${gIndex}">-</td>
+            `;
+            repTbody.appendChild(repSubtotal);
+        });
+
+        // Set Date
+        document.getElementById('reportDate').valueAsDate = new Date();
+
+        // --- 2. Calculation Logic ---
+        function calculateTotals() {
+            let gtManMakro = 0, gtManTemp = 0;
+            let gtRepTarget = 0, gtRepFilled = 0, gtRepInProgress = 0, gtRepZero = 0, gtRepAdjust = 0;
+
+            groups.forEach((group, gIndex) => {
+                // Group Vars
+                let gManMakro = 0, gManTemp = 0;
+                let gRepTarget = 0, gRepFilled = 0, gRepInProgress = 0, gRepZero = 0, gRepAdjust = 0;
+
+                group.zones.forEach((zone, zIndex) => {
+                    // --- MANPOWER ---
+                    const mMakro = parseInt(document.getElementById(`man-makro-${gIndex}-${zIndex}`).value) || 0;
+                    const mTemp = parseInt(document.getElementById(`man-temp-${gIndex}-${zIndex}`).value) || 0;
+                    document.getElementById(`man-total-${gIndex}-${zIndex}`).textContent = mMakro + mTemp;
+                    
+                    gManMakro += mMakro;
+                    gManTemp += mTemp;
+
+                    // --- REPLENISHMENT ---
+                    // Skip calculation for FF group
+                    if (!group.name.includes("FF")) {
+                        const rTarget = parseInt(document.getElementById(`rep-target-${gIndex}-${zIndex}`).value) || 0;
+                        const rFilled = parseInt(document.getElementById(`rep-filled-${gIndex}-${zIndex}`).value) || 0;
+                        const rInProg = parseInt(document.getElementById(`rep-inprogress-${gIndex}-${zIndex}`).value) || 0;
+                        const rZero = parseInt(document.getElementById(`rep-zero-${gIndex}-${zIndex}`).value) || 0;
+                        const rAdj = parseInt(document.getElementById(`rep-adjust-${gIndex}-${zIndex}`).value) || 0;
+
+                        const workDone = rFilled + rInProg + rZero + rAdj;
+                        const percent = rTarget > 0 ? Math.round((workDone / rTarget) * 100) : 0;
+                        const safePercent = percent > 100 ? 100 : percent;
+
+                        // UI Update Item Row
+                        const inputEl = document.getElementById(`rep-target-${gIndex}-${zIndex}`);
+                        const row = inputEl.closest('tr');
+                        const pBar = row.querySelector('.progress-bar');
+                        if(pBar) {
+                            pBar.style.width = `${safePercent}%`;
+                            let colorClass = 'bg-blue-500';
+                            if(safePercent >= 100) colorClass = 'bg-green-500';
+                            else if(safePercent < 50) colorClass = 'bg-red-500';
+                            else if(safePercent < 80) colorClass = 'bg-orange-500';
+                            pBar.className = `progress-bar h-2 rounded-full transition-all duration-500 ${colorClass}`;
+                            row.querySelector('.progress-text').textContent = `${percent}%`;
+                        }
+
+                        gRepTarget += rTarget;
+                        gRepFilled += rFilled;
+                        gRepInProgress += rInProg;
+                        gRepZero += rZero;
+                        gRepAdjust += rAdj;
+                    }
+                });
+
+                // Update Group Subtotals (Manpower)
+                document.getElementById(`sub-man-makro-${gIndex}`).value = gManMakro;
+                document.getElementById(`sub-man-temp-${gIndex}`).value = gManTemp;
+                document.getElementById(`sub-man-total-${gIndex}`).textContent = gManMakro + gManTemp;
+
+                // Update Group Subtotals (Replenishment)
+                if (!group.name.includes("FF")) {
+                    document.getElementById(`sub-rep-target-${gIndex}`).value = gRepTarget;
+                    document.getElementById(`sub-rep-filled-${gIndex}`).value = gRepFilled;
+                    document.getElementById(`sub-rep-inprogress-${gIndex}`).value = gRepInProgress;
+                    document.getElementById(`sub-rep-zero-${gIndex}`).value = gRepZero;
+                    document.getElementById(`sub-rep-adjust-${gIndex}`).value = gRepAdjust;
+                    
+                    const gWorkDone = gRepFilled + gRepInProgress + gRepZero + gRepAdjust;
+                    const gPercent = gRepTarget > 0 ? Math.round((gWorkDone / gRepTarget) * 100) : 0;
+                    document.getElementById(`sub-rep-percent-${gIndex}`).textContent = `${gPercent}%`;
+                }
+
+                // Add to Grand Totals
+                gtManMakro += gManMakro;
+                gtManTemp += gManTemp;
+                gtRepTarget += gRepTarget;
+                gtRepFilled += gRepFilled;
+                gtRepInProgress += gRepInProgress;
+                gtRepZero += gRepZero;
+                gtRepAdjust += gRepAdjust;
+            });
+
+            // Update Grand Totals Footer
+            document.getElementById('sum-target').value = gtRepTarget;
+            document.getElementById('sum-filled').value = gtRepFilled;
+            document.getElementById('sum-inprogress').value = gtRepInProgress;
+            document.getElementById('sum-zero').value = gtRepZero;
+            document.getElementById('sum-adjust').value = gtRepAdjust;
+
+            const totalWorkDone = gtRepFilled + gtRepInProgress + gtRepZero + gtRepAdjust;
+            const totalPercent = gtRepTarget > 0 ? Math.round((totalWorkDone / gtRepTarget) * 100) : 0;
+            document.getElementById('sum-percent').textContent = `${totalPercent}%`;
+
+            // Update Dashboard Cards
+            document.getElementById('dash-manpower').textContent = gtManMakro + gtManTemp;
+            document.getElementById('dash-makro').textContent = gtManMakro;
+            document.getElementById('dash-temp').textContent = gtManTemp;
+
+            document.getElementById('dash-completion').textContent = `${totalPercent}%`;
+            document.getElementById('dash-progress-bar').style.width = `${totalPercent > 100 ? 100 : totalPercent}%`;
+            document.getElementById('dash-zero').textContent = gtRepZero;
+            document.getElementById('dash-adjust').textContent = gtRepAdjust;
+        }
+
+        function exportToImage() {
+            calculateTotals();
+            const element = document.getElementById('report-content');
+            window.scrollTo(0,0);
+            html2canvas(element, { scale: 2, useCORS: true }).then(canvas => {
+                const link = document.createElement('a');
+                const date = document.getElementById('reportDate').value;
+                const shift = document.getElementById('shiftSelect').value;
+                link.download = `${shift}_Shift_Report_${date}.png`;
+                link.href = canvas.toDataURL();
+                link.click();
+            });
+        }
+
+        function exportToExcel() {
+            calculateTotals();
+            const wb = XLSX.utils.book_new();
+            let data = [];
+            const date = document.getElementById('reportDate').value;
+            const manager = document.getElementById('managerName').value || "-";
+            const shift = document.getElementById('shiftSelect').value;
+
+            data.push(["DAILY SHIFT REPORT"]);
+            data.push(["Shift:", shift, "Date:", date]);
+            data.push(["Manager:", manager]);
+            data.push([""]);
+
+            data.push(["SUMMARY METRICS"]);
+            data.push(["Total Manpower", document.getElementById('dash-manpower').textContent]);
+            data.push(["Total Progress Rate", document.getElementById('dash-completion').textContent]);
+            data.push(["Zero Stock Items", document.getElementById('dash-zero').textContent]);
+            data.push([""]);
+
+            // Table 1
+            data.push(["1. MANPOWER DETAILS"]);
+            data.push(["Department", "Makro", "Temp", "Total"]);
+            
+            groups.forEach((group, gIndex) => {
+                 data.push([group.name, "", "", ""]); // Header
+                 group.zones.forEach((zone, zIndex) => {
+                     data.push([
+                        zone,
+                        document.getElementById(`man-makro-${gIndex}-${zIndex}`).value || 0,
+                        document.getElementById(`man-temp-${gIndex}-${zIndex}`).value || 0,
+                        document.getElementById(`man-total-${gIndex}-${zIndex}`).innerText || 0
+                     ]);
+                 });
+                 // Subtotal
+                 data.push([
+                     `Total ${group.name.split(' ')[0]}`,
+                     document.getElementById(`sub-man-makro-${gIndex}`).value || 0,
+                     document.getElementById(`sub-man-temp-${gIndex}`).value || 0,
+                     document.getElementById(`sub-man-total-${gIndex}`).innerText || 0
+                 ]);
+            });
+            data.push([""]);
+
+            // Table 2
+            data.push(["2. REPLENISHMENT DETAILS"]);
+            data.push(["Zone", "Leader", "Target", "Filled", "Doing", "Zero", "Adj", "% Success"]);
+            
+            groups.forEach((group, gIndex) => {
+                 if (group.name.includes("FF")) return; // Skip FF group for Excel replenishment export
+
+                 data.push([group.name, "", "", "", "", "", "", ""]); // Header
+                 group.zones.forEach((zone, zIndex) => {
+                     const inputEl = document.getElementById(`rep-target-${gIndex}-${zIndex}`);
+                     const row = inputEl.closest('tr');
+                     data.push([
+                        row.querySelector('input[type=text]').value,
+                        row.querySelectorAll('input[type=text]')[1].value,
+                        document.getElementById(`rep-target-${gIndex}-${zIndex}`).value || 0,
+                        document.getElementById(`rep-filled-${gIndex}-${zIndex}`).value || 0,
+                        document.getElementById(`rep-inprogress-${gIndex}-${zIndex}`).value || 0,
+                        document.getElementById(`rep-zero-${gIndex}-${zIndex}`).value || 0,
+                        document.getElementById(`rep-adjust-${gIndex}-${zIndex}`).value || 0,
+                        row.querySelector('.progress-text').textContent
+                     ]);
+                 });
+                 // Subtotal
+                 data.push([
+                     `Total ${group.name.split(' ')[0]}`,
+                     "",
+                     document.getElementById(`sub-rep-target-${gIndex}`).value || 0,
+                     document.getElementById(`sub-rep-filled-${gIndex}`).value || 0,
+                     document.getElementById(`sub-rep-inprogress-${gIndex}`).value || 0,
+                     document.getElementById(`sub-rep-zero-${gIndex}`).value || 0,
+                     document.getElementById(`sub-rep-adjust-${gIndex}`).value || 0,
+                     document.getElementById(`sub-rep-percent-${gIndex}`).innerText
+                 ]);
+            });
+            
+            // Notes
+            const notes = document.querySelector('textarea').value;
+            data.push([""]);
+            data.push(["3. NOTES"]);
+            data.push([notes]);
+
+            const ws = XLSX.utils.aoa_to_sheet(data);
+            XLSX.utils.book_append_sheet(wb, ws, "Dashboard");
+            XLSX.writeFile(wb, `${shift}_Shift_Report_${date}.xlsx`);
+        }
+
+        window.onload = calculateTotals;
+    </script>
+</body>
+</html>
